@@ -38,6 +38,14 @@ Under **Export range**, leave **Whole video** selected or choose **Trim a highli
 
 Studio imposes no fixed duration, file-size or total-frame limit on video export. Keep the app open and the source downloaded on your device. Available storage, browser memory, and processing speed limit what your phone can finish. Supported sources are standard SDR H.264 or 8-bit HEVC in MP4/MOV, up to 4K and 60 fps, with optional AAC audio. Actual codec support depends on the device.
 
+## Android beta and GitHub tests
+
+Android uses the same installable web app. Open an authorized HTTPS deployment in Chrome and choose the install option in the browser menu. Launch the installed app online once and wait for **Offline ready**. The current hosted site is owner-private. A tester needs access to a deployment to install from its URL.
+
+The [Android web app workflow](https://github.com/jtdelosh-ops/Dive-Studio/actions/workflows/android-beta.yml) runs on pushes to main, pull requests and manual runs. It builds the web app, runs the Node tests and opens the build in Chrome on an Android 15 emulator. It stops the web server, restarts Chrome and checks offline JPEG correction and full and trimmed MP4 exports with AAC using synthetic media.
+
+Open a successful run and download **dive-studio-android-web** under **Artifacts** for the tested static files. Serve those files over HTTPS for browser installation. The workflow does not publish a website or a Play Store package. Home-screen installation, the system media picker, saving to Downloads, sharing, and sustained video performance still need a real-phone test.
+
 ## Install on iPhone
 
 Serve the contents of `dist/` from a static **HTTPS** address your iPhone can reach. The desktop preview binds to the computer’s loopback address. Keep the filenames and directory structure intact and serve `sw.js` as JavaScript.
