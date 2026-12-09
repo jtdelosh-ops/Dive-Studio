@@ -172,7 +172,13 @@ async function verifyOutput(blob,info,state){
         if(Math.abs(p.timestamp-q.timestamp)>.005||p.data.length!==q.data.length||!p.data.every((b,i)=>b===q.data[i]))throw Error('Export audio timing or packet bytes differ.');
       }}finally{await original.return();await copy.return();}
     }
-    const decoded=await new VideoSampleSink(v).getSample(after[0]);if(!decoded)throw Error('Export playback verification failed.');decoded.close();
+    // Some Android devices support an MP4 through the media player but do not
+    // expose its decoder to WebCodecs. In that case the UI checks the first frame.
+    if(!await v.canDecode())return (await v.getCodecParameterString())||'H.264';
+    const decoded=await new VideoSampleSink(v).getSample(after[0]);
+    if(!decoded)throw Error('Export playback verification failed.');
+    decoded.close();
+    return null;
   }finally{output.dispose();}
 }
 async function copyAudio(track,source,range,state){
@@ -223,7 +229,7 @@ export async function processClip(file,opts,state,status){
     }catch(e){await output.cancel().catch(()=>{});throw e;}
     state.stop=null;
     const blob=storage.finish();status('Verifying frame timing and audio…',98);
-    await verifyOutput(blob,info,state);ensureLive(state);
-    return {blob,width,height,duration:info.range.end-info.range.start,frames,audio:!!info.a};
+    const playerCheck=await verifyOutput(blob,info,state);ensureLive(state);
+    return {blob,playerCheck,width,height,duration:info.range.end-info.range.start,frames,audio:!!info.a};
   }finally{state.stop=null;input.dispose();if(ctx){ctx.canvas.width=1;ctx.canvas.height=1;}}
 }

@@ -58,10 +58,20 @@ async function exportPhoto(page) {
 }
 
 async function exportVideo(page, seconds) {
+  await page.evaluate(() => {
+    window.exportStages = [];
+    const status = document.querySelector('#videoStatus');
+    const observer = new MutationObserver(() => {
+      const stage = status.textContent.replace(/Processing frame [0-9]+/, 'Processing frames');
+      if (window.exportStages.at(-1) !== stage) window.exportStages.push(stage);
+      if (!document.querySelector('#videoFiles').disabled) observer.disconnect();
+    });
+    observer.observe(status, { childList: true });
+  });
   await page.locator('#videoProcess').click();
   await page.waitForFunction(() => !document.querySelector('#videoFiles').disabled,
     undefined, { timeout: 150000 });
-  assert.match(await page.locator('#videoStatus').innerText(), /Video complete/);
+  assert.match(await page.locator('#videoStatus').innerText(), /Video complete/, await page.evaluate(() => window.exportStages.join(' → ')));
   assert.match(await page.locator('#videoDetails').innerText(), /AAC audio preserved/);
   await page.waitForFunction(() => document.querySelector('#videoResult').readyState >= 1);
   const duration = await page.locator('#videoResult').evaluate(video => video.duration);

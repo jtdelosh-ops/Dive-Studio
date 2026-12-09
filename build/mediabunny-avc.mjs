@@ -8,7 +8,7 @@ export function avcCandidates(options, candidates) {
     const original = candidate.config.codec;
     if (!/^avc1\.6400[0-9a-f]{2}$/i.test(original)) continue;
     const level = Math.max(0x1e, parseInt(original.slice(-2), 16)).toString(16);
-    for (const profile of ['4d00', '42e0', '4200']) {
+    for (const profile of ['42e0', '4200', '4d00']) {
       extra.push({ ...candidate, config: { ...candidate.config, codec: 'avc1.' + profile + level } });
     }
   }

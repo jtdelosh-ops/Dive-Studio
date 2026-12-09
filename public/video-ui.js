@@ -228,6 +228,29 @@ async function convert(opts,job){
     worker.postMessage({kind:'process',file,opts});
   });}finally{worker.terminate();job.stop=null;}
 }
+async function verifyPlayerFrame(value,job){
+  if(!value.playerCheck)return;
+  progress('Checking MP4 playback…',99);
+  const player=document.createElement('video'),url=URL.createObjectURL(value.blob);
+  player.muted=true;player.playsInline=true;player.preload='auto';
+  let timer;
+  try{
+    await new Promise((resolve,reject)=>{
+      const fail=()=>reject(Error('Export playback verification failed for '+value.playerCheck+'.'));
+      timer=setTimeout(fail,20000);
+      job.stop=()=>reject(Error('Cancelled.'));
+      player.onerror=fail;
+      player.onloadeddata=()=>{
+        if(player.videoWidth===value.width&&player.videoHeight===value.height)resolve();
+        else fail();
+      };
+      player.src=url;player.load();
+    });
+  }finally{
+    clearTimeout(timer);job.stop=null;player.onloadeddata=player.onerror=null;
+    clearVideo(player);URL.revokeObjectURL(url);
+  }
+}
 $('videoProcess').onclick=async()=>{
   if(!valid||running||loading||readingFrame||busy())return;
   running=true;state={cancelled:false,stop:null};sync();$('videoOriginal').pause();$('motionResult').pause();release();progress('Preparing video…',0);
@@ -237,6 +260,8 @@ $('videoProcess').onclick=async()=>{
     const mode=$('videoMode').value;
     const range=selectedRange();
     const value=await convert({mode,range,preset:$('videoPreset').value,strength:Number($('videoStrength').value)},state);
+    if(state.cancelled)throw Error('Cancelled.');
+    await verifyPlayerFrame(value,state);
     if(state.cancelled)throw Error('Cancelled.');
     if(!range.trimmed&&mode==='compress'&&value.blob.size>=file.size){
       $('videoStatus').textContent='Skipped · no savings. Original '+bytes(file.size)+', encoded '+bytes(value.blob.size)+'.';return;
