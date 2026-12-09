@@ -1,0 +1,11 @@
+# Keep the same offline release hash across Windows and Unix checkouts.
+* text=auto eol=lf
+build.mjs text eol=crlf
+service-worker.template.js text eol=crlf
+public/*.js text eol=crlf
+public/manifest.webmanifest text eol=crlf
+public/mediabunny-source.txt text eol=crlf
+public/mediabunny.min.mjs -text
+public/*.png binary
+references/*.jpg binary
+references/*.mp4 binary
