@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   android:
-    name: Build and test on Android 16
+    name: Build and test on Android 15
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
@@ -37,7 +37,7 @@ jobs:
       - name: Exercise offline photo and video exports in Android Chrome
         uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2
         with:
-          api-level: 36
+          api-level: 35
           target: google_apis
           arch: x86_64
           profile: pixel_6
