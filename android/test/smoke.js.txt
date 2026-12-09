@@ -1,0 +1,46 @@
+(async () => {
+  const wait = async (check, log) => {
+    const start = Date.now();
+    while (!check()) {
+      if (Date.now()-start>90000) throw Error(log() || 'Control timeout.');
+      await new Promise(resolve=>setTimeout(resolve,100));
+    }
+  };
+  const el = id => document.getElementById(id);
+  const select = (id,file) => {
+    const data=new DataTransfer(); data.items.add(file);
+    el(id).files=data.files; el(id).dispatchEvent(new Event('change',{bubbles:true}));
+  };
+  const save = async (link) => {
+    const bytes = await (await fetch(link.href)).blob();
+    if (!bytes.size) throw Error('Empty result.');
+    link.click();
+    // begin/finish write synchronously but reads of blob chunks yield to the UI.
+    await wait(()=>el('nativeStatus').textContent.startsWith('Saved'),()=>el('nativeStatus').textContent);
+  };
+  try {
+    window.offlineTestResult='processing photo';
+    const canvas=document.createElement('canvas');canvas.width=160;canvas.height=120;
+    const ctx=canvas.getContext('2d');ctx.fillStyle='#327891';ctx.fillRect(0,0,160,120);
+    const png=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    select('files',new File([png],'apk-qa-photo.png',{type:'image/png'}));
+    await wait(()=>!el('process').disabled,()=>el('status').textContent); el('process').click();
+    await wait(()=>document.querySelector('#results a[download]'),()=>el('results').innerText);
+    await save(document.querySelector('#results a[download]'));
+    window.offlineTestResult='processing trimmed video';
+    el('videoTab').click();
+    select('videoFiles',new File([Uint8Array.from(atob(window.testClip),c=>c.charCodeAt(0))],'apk-qa-clip.mp4',{type:'video/mp4'}));
+    await wait(()=>!el('videoProcess').disabled,()=>el('videoStatus').textContent);
+    el('rangeMode').value='trim';el('rangeMode').dispatchEvent(new Event('change'));
+    el('trimStart').value='.5';el('trimEnd').value='2';el('trimEnd').dispatchEvent(new Event('input'));
+    el('videoProcess').click();
+    await wait(()=>!el('videoFiles').disabled,()=>el('videoStatus').textContent);
+    if(!el('videoStatus').textContent.includes('Video complete'))throw Error(el('videoStatus').textContent);
+    const player=el('videoResult');
+    await wait(()=>player.readyState>=2,()=>player.error?.message);
+    if(Math.abs(player.duration-1.5)>.06||!el('videoDetails').textContent.includes('AAC audio preserved'))throw Error('Trim or audio mismatch');
+    el('nativeStatus').textContent='';
+    await save(el('videoDownload'));
+    window.offlineTestResult='passed';
+  }catch(error){window.offlineTestResult='ERROR: '+error.message;}
+})();

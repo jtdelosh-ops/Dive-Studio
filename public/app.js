@@ -183,7 +183,10 @@ async function setup(){
   else if(!r.installing&&!r.active&&!r.waiting)setupFailed();
   return r;
 }
-if('serviceWorker' in navigator){
+if(location.origin==='https://appassets.androidplatform.net'&&globalThis.DiveStudioFiles){
+  $('offline').textContent='Offline ready';
+  $('update').hidden=true;
+}else if('serviceWorker' in navigator){
   navigator.serviceWorker.addEventListener('controllerchange',verify);
   navigator.serviceWorker.addEventListener('message',event=>{
     const stage=event.data?.stage;
