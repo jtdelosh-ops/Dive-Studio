@@ -1,12 +1,42 @@
 # Dive Studio
 
-Dive Studio corrects underwater photos and videos on your device. It runs in a desktop browser or as an iPhone Home Screen app. Once the app shows **Offline ready**, you can edit locally downloaded media without an internet connection.
+Dive Studio helps you bring color back to underwater photos and trim dive videos into clips you can share. You choose a photo or video already on your device. Studio edits it there and saves a separate copy, so you can try different settings and keep your original.
 
-Current build is Studio 0.3.1 with the Reef 1.7 color engine.
+## Open Studio on your phone
 
-## Run it on your computer
+If James invited you to test Studio, ask him for a web link you can open on your phone. The current live app is private to its owner. The Android beta has been built and tested on GitHub. For a phone test, you’ll need a link to a hosted copy of that beta.
 
-You need Git and Node.js. This release was tested with Node.js 24. It includes its browser dependencies, so you can skip `npm install`.
+- **iPhone.** Open the app link in **Safari**. Tap **Share**. If it is hidden, open the menu beside the address bar and choose **Share**. Scroll down and tap **Add to Home Screen**. Turn on **Open as Web App** if offered, then tap **Add**. If the option is missing, look under **Edit Actions** at the bottom of the share menu. [Apple’s installation guide](https://support.apple.com/en-gb/guide/iphone/iphea86e5236/27/ios/27)
+- **Android.** Open the app link in **Chrome**. Tap the **⋮** menu beside the address bar and choose the install option. Depending on your Chrome version, it may be under **Add to Home screen** or **Install and create shortcut**. [Google’s installation guide](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en)
+
+**Before you leave Wi-Fi**, open Studio from its new icon and wait for **Offline ready** at the top. Download any photos or videos stored only in iCloud or Google Photos. You can then edit on the boat without uploading footage. To update later, go online and tap **Check for update** at the bottom of Studio.
+
+## Correct your first photo
+
+1. Tap **Photos → Select media** and choose a photo. To practice, download the [sample shark photo](references/shark-input.jpg) to your device first.
+2. Leave **Color correction only** and **Auto · per photo** selected. Tap **View original** to compare. If the sand looks too warm or the shark looks too gray, lower the intensity and compare again.
+3. Tap **Process batch**, even for one photo. Under **Review & save**, tap **Download copy** to keep the JPEG, or **Share copy** if available. Save the copy before closing Studio.
+
+**Working on several photos?** Select them together. Studio adjusts each one separately. When at least two finished photos are listed, **Download results ZIP** saves them in one download. Open the ZIP in your files app to see the folder of edited photos. To bundle the files you picked before editing, use **Download originals ZIP** after selecting two or more files together.
+
+## Make a video you can share
+
+1. Tap **Video → Select video** and choose your clip. Under **Export range**, keep **Whole video** to use the entire recording or choose **Trim a highlight**.
+2. For a highlight, drag the video’s playback bar to the first moment you want to keep. Tap **Set start at playhead**. Move to the last moment and tap **Set end at playhead**.
+3. Choose **Touch-up + smaller sharing copy** and tap **Process video**. Keep Studio open until it finishes. Play the result, then tap **Download MP4** or **Share video** if available.
+
+**Unsure about the color?** Pause on a patch of reef or seagrass and tap **Compare 2 seconds**. Switch between **Show original** and **Show corrected** to see how **Reduce blue haze** affects that same moment. **Save sample** keeps the silent comparison. Use **Process video** for the finished clip with its supported audio.
+
+## If something goes wrong
+
+- **Studio can’t open a file.** Try a locally saved JPEG or PNG photo, or a standard-color MP4 or MOV video. If your phone recorded the video in HDR, Studio needs a standard-color (SDR) copy.
+- **A long video won’t finish.** Studio has no fixed time limit. Available space and the phone’s video support matter. Try **Trim a highlight** and **Touch-up + smaller sharing copy** first.
+- **The result looks off.** Tell James which phone you used, the setting you chose and what changed. For example, “At 0:12 the sand turns pink when I switch to the corrected view.” The [sample photos and comparison notes](references/README.md) show other details to look for.
+
+<details>
+<summary><strong>For contributors — run Studio locally and test a change</strong></summary>
+
+This repository contains Studio 0.3.1 with the Reef 1.7 color engine. Use Git and Node.js 24. The app’s browser dependencies are included.
 
 ```sh
 git clone https://github.com/jtdelosh-ops/Dive-Studio.git
@@ -16,51 +46,19 @@ node build.mjs
 node preview.mjs
 ```
 
-Open **[the local studio](http://127.0.0.1:4173/)** in Chrome or Edge. The tests should report 34 passes. Keep the preview terminal open while using the app. After editing files in `public/`, rerun `node build.mjs` and tap **Check for update** in the app.
+Open the [local preview](http://127.0.0.1:4173/) in Chrome or Edge and keep the terminal open. After editing the app, rebuild and use **Check for update**. The [reference guide](references/README.md) includes photo comparisons and a three-second synthetic video with audio.
 
-## Try it with the included photos
+The GitHub workflow runs the unit tests and checks offline JPEG correction and full and trimmed MP4 exports with AAC audio on an Android 15 emulator. It also tests video exports in desktop Chrome. Installation, the phone’s media picker, saving, sharing and long exports still need testing on a physical Android phone. [Android build and test runs](https://github.com/jtdelosh-ops/Dive-Studio/actions/workflows/android-beta.yml)
 
-1. Open **Photos → Select media** and choose [the shark photo](references/shark-input.jpg) from the cloned `references` folder.
-2. Set **Processing mode** to **Color correction only** and **Correction preset** to **Auto**. Leave the intensity at **100%**. Auto estimates the correction from each photo.
-3. Toggle **View original** to compare the shark’s flank, the seagrass and the open water. Tap **Process batch** to create a separate JPEG. Compare it with [the Studio export](references/shark-studio-auto.jpg).
+To host the tested beta, open a successful run and download **dive-studio-android-web** under **Artifacts**. Extract the ZIP and serve its contents over HTTPS, keeping the filenames and folders intact. For a local build, deploy the contents of `dist/`. Serve `sw.js` as JavaScript. The tester link is available once those files are hosted.
 
-The [reference guide](references/README.md) has the turtle and diver pairs, the processing history we know, and specific details to inspect in each scene. Several input photos had already been edited. Use them to compare what Studio changes.
-
-When you select two or more files together in **Select media**, **Download originals ZIP** saves the latest selection (including videos) in one folder. After batch processing, **Download results ZIP** packages the successful photo exports still listed in Review & save. Both work offline and preserve the file bytes. Already-compressed JPEGs and MP4s usually take about the same space in a ZIP.
-
-## Check shimmer in a video
-
-1. Open **Video → Select video**. Try the included [three-second synthetic clip](references/synthetic-motion.mp4) to learn the controls, or choose a locally stored dive video to judge underwater detail.
-2. Pause at the moment of interest and tap **Compare 2 seconds**. The sample starts at the playhead, or uses the last two seconds if you are near the end. It pairs each source frame with the same frame after **Reduce blue haze**, initially at **75%**.
-3. During playback, tap **Show original** and **Show corrected**. Follow one patch of sand or seagrass and watch whether its glints occur at the same moments. **Save sample** keeps the paired, silent MP4 and displays its size before sharing.
-
-Under **Export range**, leave **Whole video** selected or choose **Trim a highlight**. Scrub the original and use **Set start at playhead** and **Set end at playhead**, or enter times in seconds. The app shows the selected duration and estimated output size. Select **Touch-up + smaller sharing copy** and tap **Process video** to save a separate MP4.
-
-Studio imposes no fixed duration, file-size or total-frame limit on video export. Keep the app open and the source downloaded on your device. Available storage, browser memory, and processing speed limit what your phone can finish. Supported sources are standard SDR H.264 or 8-bit HEVC in MP4/MOV, up to 4K and 60 fps, with optional AAC audio. Actual codec support depends on the device.
-
-## Android beta and GitHub tests
-
-Android uses the same installable web app. Open an authorized HTTPS deployment in Chrome and choose the install option in the browser menu. Launch the installed app online once and wait for **Offline ready**. The current hosted site is owner-private. A tester needs access to a deployment to install from its URL.
-
-The [Android web app workflow](https://github.com/jtdelosh-ops/Dive-Studio/actions/workflows/android-beta.yml) runs on pushes to main, pull requests and manual runs. It builds the web app, runs the Node tests and opens the build in Chrome on an Android 15 emulator. It stops the web server, restarts Chrome and checks offline JPEG correction and full and trimmed MP4 exports with AAC using synthetic media. Both the Android emulator and desktop Chrome must produce playable full and trimmed MP4s to pass. Studio tries H.264 Main and Baseline profiles when the device lacks High Profile encoding.
-
-Open a successful run and download **dive-studio-android-web** under **Artifacts** for the tested static files. Serve those files over HTTPS for browser installation. The workflow does not publish a website or a Play Store package. Home-screen installation, the system media picker, saving to Downloads, sharing, and sustained video performance still need a real-phone test.
-
-## Install on iPhone
-
-Serve the contents of `dist/` from a static **HTTPS** address your iPhone can reach. The desktop preview binds to the computer’s loopback address. Keep the filenames and directory structure intact and serve `sw.js` as JavaScript.
-
-In Safari, open that HTTPS address, tap **Share → Add to Home Screen**, enable **Open as Web App** if offered, and tap **Add**. Launch from the new icon while online and wait for **Offline ready**. Save the photos or clips you want to test to the phone before disconnecting. For an existing installation, use **Check for update**.
-
-## Where to make a change
-
-| If you want to change… | Start here |
+| To work on | Start here |
 | --- | --- |
-| Photo color, video color or shadow handling | [Color engine](public/engine.js) and its [tests](test/) |
-| Video timing, AAC preservation, compression or motion samples | [Video processing](public/video-engine.js) and [input checks](public/video-guards.js) |
-| The photo and video controls | [Page](public/index.html), [photo controls](public/app.js) and [video controls](public/video-ui.js) |
-| Offline installation and updates | [Build script](build.mjs) and [service worker template](service-worker.template.js) |
+| Photo color, video color and shadows | [Color engine](public/engine.js) and [unit tests](test/) |
+| Video export, audio and supported formats | [Video engine](public/video-engine.js) and [format checks](public/video-guards.js) |
+| Buttons and editing controls | [Page](public/index.html), [photo controls](public/app.js) and [video controls](public/video-ui.js) |
+| Offline use and updates | [Build script](build.mjs) and [service worker](service-worker.template.js) |
 
-A good first contribution is a reproducible observation about the seagrass shimmer. Include the app version, device/browser, input’s prior processing if known, preset and intensity, and the time in the clip. The comparison MP4 is resized and encoded, so use the camera original on the phone for the closest look at fine detail.
+Video input support covers SDR H.264 or 8-bit HEVC in MP4/MOV containers, up to 4K and 60 fps, with optional AAC audio. The device must support decoding the input and encoding H.264. The bundled video library is Mediabunny 1.66.5. [License](public/mediabunny-license.txt) · [Source and patch details](public/mediabunny-source.txt)
 
-The browser bundle includes Mediabunny 1.66.5. Its [license](public/mediabunny-license.txt) and [source package details](public/mediabunny-source.txt) are included. Only the files built into `dist/` belong on the web host.
+</details>
