@@ -2,7 +2,7 @@
 
 Dive Studio corrects underwater photos and videos on your device. It runs in a desktop browser or as an iPhone Home Screen app. Once the app shows **Offline ready**, you can edit locally downloaded media without an internet connection.
 
-Current build is Studio 0.3.0 with the Reef 1.7 color engine.
+Current build is Studio 0.3.1 with the Reef 1.7 color engine.
 
 ## Run it on your computer
 
@@ -16,7 +16,7 @@ node build.mjs
 node preview.mjs
 ```
 
-Open **[the local studio](http://127.0.0.1:4173/)** in Chrome or Edge. The tests should report 33 passes. Keep the preview terminal open while using the app. After editing files in `public/`, rerun `node build.mjs` and tap **Check for update** in the app.
+Open **[the local studio](http://127.0.0.1:4173/)** in Chrome or Edge. The tests should report 34 passes. Keep the preview terminal open while using the app. After editing files in `public/`, rerun `node build.mjs` and tap **Check for update** in the app.
 
 ## Try it with the included photos
 
@@ -42,7 +42,7 @@ Studio imposes no fixed duration, file-size or total-frame limit on video export
 
 Android uses the same installable web app. Open an authorized HTTPS deployment in Chrome and choose the install option in the browser menu. Launch the installed app online once and wait for **Offline ready**. The current hosted site is owner-private. A tester needs access to a deployment to install from its URL.
 
-The [Android web app workflow](https://github.com/jtdelosh-ops/Dive-Studio/actions/workflows/android-beta.yml) runs on pushes to main, pull requests and manual runs. It builds the web app, runs the Node tests and opens the build in Chrome on an Android 15 emulator. It stops the web server, restarts Chrome and checks offline JPEG correction and full and trimmed MP4 exports with AAC using synthetic media. If Android Chrome lacks the H.264 encoder, the test checks the app’s unsupported-device message and independently probes the codec profiles. The run summary records whether Android actually exported video. A separate desktop Chrome check always requires both MP4 exports to succeed.
+The [Android web app workflow](https://github.com/jtdelosh-ops/Dive-Studio/actions/workflows/android-beta.yml) runs on pushes to main, pull requests and manual runs. It builds the web app, runs the Node tests and opens the build in Chrome on an Android 15 emulator. It stops the web server, restarts Chrome and checks offline JPEG correction and full and trimmed MP4 exports with AAC using synthetic media. Both the Android emulator and desktop Chrome must produce playable full and trimmed MP4s to pass. Studio tries H.264 Main and Baseline profiles when the device lacks High Profile encoding.
 
 Open a successful run and download **dive-studio-android-web** under **Artifacts** for the tested static files. Serve those files over HTTPS for browser installation. The workflow does not publish a website or a Play Store package. Home-screen installation, the system media picker, saving to Downloads, sharing, and sustained video performance still need a real-phone test.
 

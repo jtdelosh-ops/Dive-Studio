@@ -82,27 +82,7 @@ async function checkVideo(page, platform) {
     buffer: await readFile('references/synthetic-motion.mp4')
   });
   await page.waitForFunction(() => !document.querySelector('#videoFiles').disabled);
-  if (!await page.locator('#videoProcess').isEnabled()) {
-    const status = await page.locator('#videoStatus').innerText();
-    assert.match(status, /This device cannot encode the selected output size/);
-    assert.equal(platform, 'Android', 'Desktop Chrome must export the video fixture.');
-    const supported = await page.evaluate(async () => {
-      const profiles = ['42e0','4200','4d00','6400'];
-      const result = [];
-      for (const profile of profiles) {
-        for (const level of ['1e','1f']) {
-          const codec = 'avc1.' + profile + level;
-          const config = { codec, width: 640, height: 360, framerate: 24, bitrate: 580608 };
-          if ((await VideoEncoder.isConfigSupported(config)).supported) result.push(codec);
-        }
-      }
-      return result;
-    });
-    assert.deepEqual(supported, [], 'Studio rejected a configuration, but Chrome advertises these H.264 profiles: ' + supported);
-    assert.ok(await page.locator('#videoOriginal').isVisible());
-    await report('Android Chrome: offline launch and JPEG export passed. Full and trimmed MP4 exports could not run: the emulator has no supported H.264 encoder for the fixture.');
-    return;
-  }
+  assert.ok(await page.locator('#videoProcess').isEnabled(), await page.locator('#videoStatus').innerText());
   await exportVideo(page, 3);
   await page.locator('#rangeMode').selectOption('trim');
   await page.locator('#trimStart').fill('0.5');

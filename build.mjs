@@ -2,6 +2,7 @@ import {readFile,writeFile,mkdir,readdir} from 'node:fs/promises';
 import {createHash} from 'node:crypto';
 import {fileURLToPath} from 'node:url';
 import path from 'node:path';
+import {patchMediabunny} from './build/mediabunny-avc.mjs';
 const base=path.dirname(fileURLToPath(import.meta.url)),dist=path.join(base,'dist');
 const assetTypes={
   'index.html':'text/html','style.css':'text/css','app.js':'text/javascript','zip.js':'text/javascript','engine.js':'text/javascript',
@@ -17,7 +18,8 @@ const sources=new Map(),bundle={};
 await mkdir(dist,{recursive:true});
 if((await readdir(dist)).some(n=>!Object.hasOwn(assetTypes,n)&&n!=='sw.js'&&n!=='video.html'))throw Error('Unexpected files in dist. Move these elsewhere before building.');
 for(const [name,type] of Object.entries(assetTypes)){
-  const src=path.join(base,'public',name),bytes=await readFile(src);
+  const src=path.join(base,'public',name),original=await readFile(src);
+  const bytes=name==='mediabunny.min.mjs'?Buffer.from(patchMediabunny(original.toString())):original;
   hash.update(name).update(type).update(bytes);
   sources.set(name,bytes);
 }

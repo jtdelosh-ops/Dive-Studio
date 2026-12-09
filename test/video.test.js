@@ -53,3 +53,16 @@ test('guard rejects silently losing extra media, unsupported tracks or encrypted
     await assert.rejects(inspectMovieFile(new Blob([box('moov',video,audio,extra)])));
   await assert.rejects(inspectMovieFile(new Blob([box('moov',tn('vide',box('encv',Buffer.alloc(78))))])));
 });
+
+import {avcCandidates} from '../build/mediabunny-avc.mjs';
+
+test('AVC fallback retains the preferred config and honors explicit profiles and levels',()=>{
+  const config={codec:'avc1.640033',width:3840,height:2160,bitrate:16000000};
+  const input=[{config,quantizer:null}];
+  const tried=avcCandidates({codec:'avc'},input);
+  assert.deepEqual(tried.map(x=>x.config.codec),['avc1.640033','avc1.4d0033','avc1.42e033','avc1.420033']);
+  assert.equal(tried[0],input[0]);
+  for(const {config:fallback} of tried.slice(1))assert.deepEqual({...fallback,codec:config.codec},config);
+  assert.equal(avcCandidates({codec:'avc',fullCodecString:config.codec},input),input);
+  assert.equal(avcCandidates({codec:'avc',alpha:'keep'},input),input);
+});
