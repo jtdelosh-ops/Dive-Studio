@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
 const { spawn } = require('node:child_process');
 const { once } = require('node:events');
-const { readFile } = require('node:fs/promises');
+const { appendFile, readFile } = require('node:fs/promises');
 const { setTimeout: delay } = require('node:timers/promises');
-const { _android: android } = require('playwright-core');
+const { _android: android, chromium } = require('playwright-core');
 
 const origin = 'http://127.0.0.1:4173';
 
@@ -70,6 +70,66 @@ async function exportVideo(page, seconds) {
   await page.locator('#videoRelease').click();
 }
 
+async function report(line) {
+  console.log(line);
+  if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, '- ' + line + '\n');
+}
+
+async function checkVideo(page, platform) {
+  await page.locator('#videoTab').click();
+  await page.locator('#videoFiles').setInputFiles({
+    name: 'synthetic-motion.mp4', mimeType: 'video/mp4',
+    buffer: await readFile('references/synthetic-motion.mp4')
+  });
+  await page.waitForFunction(() => !document.querySelector('#videoFiles').disabled);
+  if (!await page.locator('#videoProcess').isEnabled()) {
+    const status = await page.locator('#videoStatus').innerText();
+    assert.match(status, /This device cannot encode the selected output size/);
+    assert.equal(platform, 'Android', 'Desktop Chrome must export the video fixture.');
+    const supported = await page.evaluate(async () => {
+      const profiles = ['42e0','4200','4d00','6400'];
+      const result = [];
+      for (const profile of profiles) {
+        for (const level of ['1e','1f']) {
+          const codec = 'avc1.' + profile + level;
+          const config = { codec, width: 640, height: 360, framerate: 24, bitrate: 580608 };
+          if ((await VideoEncoder.isConfigSupported(config)).supported) result.push(codec);
+        }
+      }
+      return result;
+    });
+    assert.deepEqual(supported, [], 'Studio rejected a configuration, but Chrome advertises these H.264 profiles: ' + supported);
+    assert.ok(await page.locator('#videoOriginal').isVisible());
+    await report('Android Chrome: offline launch and JPEG export passed. Full and trimmed MP4 exports could not run: the emulator has no supported H.264 encoder for the fixture.');
+    return;
+  }
+  await exportVideo(page, 3);
+  await page.locator('#rangeMode').selectOption('trim');
+  await page.locator('#trimStart').fill('0.5');
+  await page.locator('#trimEnd').fill('2');
+  await exportVideo(page, 1.5);
+  await report(platform + " Chrome: full and trimmed MP4 exports passed with AAC.");
+}
+
+async function testDesktopVideo() {
+  const server = spawn(process.execPath, ['preview.mjs'], { stdio: 'inherit' });
+  let browser;
+  try {
+    await waitForPreview(server);
+    browser = await chromium.launch({ channel: 'chrome' });
+    const page = await browser.newPage();
+    await page.goto(origin);
+    await page.waitForFunction(() => document.querySelector('#offline').textContent === 'Offline ready');
+    const stopped = once(server, 'exit');
+    server.kill();
+    await stopped;
+    await checkVideo(page, 'Desktop');
+  } finally {
+    server.kill();
+    await browser?.close();
+  }
+}
+
 async function testStudio() {
   const devices = await android.devices({ omitDriverInstall: true });
   assert.equal(devices.length, 1, 'Expected one Android emulator.');
@@ -102,22 +162,11 @@ async function testStudio() {
     console.log('Cold launch passed after Chrome restart with the web server stopped.');
     await exportPhoto(page);
 
-    await page.locator('#videoTab').click();
-    await page.locator('#videoFiles').setInputFiles({
-      name: 'synthetic-motion.mp4', mimeType: 'video/mp4',
-      buffer: await readFile('references/synthetic-motion.mp4')
-    });
-    await page.waitForFunction(() => !document.querySelector('#videoFiles').disabled);
-    assert.ok(await page.locator('#videoProcess').isEnabled(), await page.locator('#videoStatus').innerText());
-    await exportVideo(page, 3);
-    await page.locator('#rangeMode').selectOption('trim');
-    await page.locator('#trimStart').fill('0.5');
-    await page.locator('#trimEnd').fill('2');
-    await exportVideo(page, 1.5);
+    await checkVideo(page, 'Android');
   } finally {
     server.kill();
     try { await context?.close(); } finally { await device.close(); }
   }
 }
 
-testStudio().catch(error => { console.error(error); process.exitCode = 1; });
+(process.argv.includes('--desktop-video') ? testDesktopVideo() : testStudio()).catch(error => { console.error(error); process.exitCode = 1; });
