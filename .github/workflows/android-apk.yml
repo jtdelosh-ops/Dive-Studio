@@ -38,6 +38,8 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          ram-size: 2048M
+          emulator-options: -no-snapshot -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -skin 720x1280
           disable-animations: true
           script: bash android/test/emulator.sh
       - name: Retain verified payload for offline release signing

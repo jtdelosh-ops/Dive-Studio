@@ -97,7 +97,9 @@ public final class OfflineTest extends Instrumentation {
             if(root==null)continue;
             pkg=String.valueOf(root.getPackageName());
             if(pkg.equals("org.divestudio.offline")){
-                if(js("document.querySelector('#list').innerText").contains("apk-picker-input"))return;
+                String detail=js("(()=>{const item=[...document.querySelectorAll('#list .item')].find(row=>row.innerText.includes('apk-picker-input'));return item?.querySelector('img')?item.innerText:item?.querySelector('small')?.innerText||''})()");
+                if(detail.contains("160 × 120"))return;
+                if(detail.contains("Skipped"))throw new AssertionError("File picker returned unreadable media: "+detail);
                 if(i==9&&!picked)tapText(root,"Select media");
                 if(i==16&&!picked)tap(x,y);
             }else if(pkg.contains("documentsui")){
@@ -122,12 +124,15 @@ public final class OfflineTest extends Instrumentation {
                 if(++retries>120)throw new AssertionError("Offline launch failed: "+js("document.body?.innerText?.slice(0,250)"));
                 Thread.sleep(500);
             }
-            js("window.testClip="+JSONObject.quote(Base64.encodeToString(asset("synthetic-motion.mp4"),Base64.NO_WRAP)));
+            android.util.Log.i("DiveStudioQA","Offline editor opened.");
+            js("window.testClip="+JSONObject.quote(Base64.encodeToString(asset("synthetic-motion.mp4"),Base64.NO_WRAP))+";void 0");
             js(new String(asset("smoke.js"),StandardCharsets.UTF_8));
             String stage="";
             long deadline=System.currentTimeMillis()+240000;
             while(System.currentTimeMillis()<deadline){
-                stage=js("window.offlineTestResult");
+                String observed=js("window.offlineTestResult");
+                if(!stage.equals(observed))android.util.Log.i("DiveStudioQA",observed);
+                stage=observed;
                 if(stage.equals("passed")||stage.startsWith("ERROR"))break;
                 Thread.sleep(500);
             }

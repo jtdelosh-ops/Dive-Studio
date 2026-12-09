@@ -8,8 +8,11 @@ adb shell input keyevent KEYCODE_WAKEUP
 adb shell wm dismiss-keyguard
 adb shell svc wifi disable
 adb shell svc data disable
-adb install "$APK_BUILD_DIR/app-test-signed.apk"
-adb install "$APK_BUILD_DIR/test-test-signed.apk"
+adb install --no-incremental "$APK_BUILD_DIR/app-test-signed.apk"
+adb install --no-incremental "$APK_BUILD_DIR/test-test-signed.apk"
+adb logcat -v brief -s DiveStudioQA:I AndroidRuntime:E &
+logger=$!
+trap 'kill "$logger" 2>/dev/null || true' EXIT
 adb shell am instrument -w org.divestudio.offline.test/.OfflineTest | tee "$APK_BUILD_DIR/results.txt"
 if ! grep -q OFFLINE_APK_PASS "$APK_BUILD_DIR/results.txt"; then
   adb shell dumpsys activity activities | grep -E "mResumedActivity|topResumedActivity" || true
