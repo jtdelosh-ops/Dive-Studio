@@ -20,12 +20,15 @@ public class StudioActivity extends Activity {
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         web = new WebView(this);
-        web.setOnApplyWindowInsetsListener((v, insets) -> {
+        web.setTag("studio-editor");
+        android.widget.FrameLayout frame = new android.widget.FrameLayout(this);
+        frame.setOnApplyWindowInsetsListener((v, insets) -> {
             v.setPadding(insets.getSystemWindowInsetLeft(), insets.getSystemWindowInsetTop(),
                 insets.getSystemWindowInsetRight(), insets.getSystemWindowInsetBottom());
             return insets;
         });
-        setContentView(web);
+        frame.addView(web);
+        setContentView(frame);
         WebSettings settings = web.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);

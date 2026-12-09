@@ -68,7 +68,7 @@ public final class OfflineTest extends Instrumentation {
     private void choosePhoto() throws Exception {
         ContentResolver resolver=getTargetContext().getContentResolver();
         ContentValues row=new ContentValues();
-        row.put(MediaStore.MediaColumns.DISPLAY_NAME,"apk-qa-photo.png");
+        row.put(MediaStore.MediaColumns.DISPLAY_NAME,"apk-picker-input.png");
         row.put(MediaStore.MediaColumns.MIME_TYPE,"image/png");
         row.put(MediaStore.MediaColumns.IS_PENDING,1);
         Uri photo=resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,row);
@@ -80,31 +80,35 @@ public final class OfflineTest extends Instrumentation {
         }finally{bitmap.recycle();}
         ContentValues ready=new ContentValues();ready.put(MediaStore.MediaColumns.IS_PENDING,0);
         resolver.update(photo,ready,null,null);
-        js("document.querySelector('label.pick').scrollIntoView({block:'center'})");
-        Thread.sleep(350);
+        js("document.getElementById('photoTab').click();document.querySelector('#files').scrollIntoView({block:'center',behavior:'instant'});" +
+            "window.taps=[];for (const e of ['pointerdown','click','change']) document.addEventListener(e, t=>taps.push([e,t.target.id||t.target.className,t.clientX,t.clientY]),true)");
+        Thread.sleep(400);
         String point=js("(()=>{const r=document.querySelector('#files').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,devicePixelRatio].join(',')})()");
         String[] values=point.split(",");
         float scale=Float.parseFloat(values[2]);
         int[] origin=new int[2];runOnMainSync(()->web.getLocationOnScreen(origin));
-        float x=origin[0]+Float.parseFloat(values[0])*scale+web.getPaddingLeft();
-        float y=origin[1]+Float.parseFloat(values[1])*scale+web.getPaddingTop();
+        float x=origin[0]+Float.parseFloat(values[0])*scale;
+        float y=origin[1]+Float.parseFloat(values[1])*scale;
         tap(x,y);
-        String pkg="";boolean picked=false;
+        String pkg="", seen="";boolean picked=false;
         for(int i=0;i<60;i++){
-            Thread.sleep(500);
+            Thread.sleep(400);
             AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
             if(root==null)continue;
             pkg=String.valueOf(root.getPackageName());
             if(pkg.equals("org.divestudio.offline")){
-                if("true".equals(js("!document.querySelector('#process').disabled")))return;
-                if(i==8&&!picked)tap(x,y);
+                if(js("document.querySelector('#list').innerText").contains("apk-picker-input"))return;
+                if(i==9&&!picked)tapText(root,"Select media");
+                if(i==16&&!picked)tap(x,y);
             }else if(pkg.contains("documentsui")){
-                if(!picked)picked=tapText(root,"apk-qa-photo");
+                if(!seen.contains(pkg))seen+=pkg;
+                if(!picked)picked=tapText(root,"apk-picker-input");
                 else tapText(root,"Open");
-            }
+            }else if(!seen.contains(pkg))seen+=pkg+";";
         }
-        throw new AssertionError("File picker failed: foreground="+pkg+", selected="+picked+
-            ", point="+point+" at "+x+","+y+", items="+js("document.querySelector('#list').innerText"));
+        throw new AssertionError("File picker failed: foreground="+pkg+" visited="+seen+" selected="+picked+
+            " point="+point+" at "+x+","+y+" events="+js("JSON.stringify(window.taps)")+
+            " items="+js("document.querySelector('#list').innerText"));
     }
 
     @Override public void onStart() {
@@ -112,13 +116,12 @@ public final class OfflineTest extends Instrumentation {
         try {
             Intent launch=getTargetContext().getPackageManager().getLaunchIntentForPackage("org.divestudio.offline");
             Activity activity=startActivitySync(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            runOnMainSync(() -> web=(WebView)((android.view.ViewGroup)activity.findViewById(android.R.id.content)).getChildAt(0));
+            runOnMainSync(() -> web=(WebView)activity.findViewById(android.R.id.content).findViewWithTag("studio-editor"));
             int retries=0;
             while(!"Offline ready".equals(js("document.querySelector('#offline')?.textContent"))){
                 if(++retries>120)throw new AssertionError("Offline launch failed: "+js("document.body?.innerText?.slice(0,250)"));
                 Thread.sleep(500);
             }
-            choosePhoto();
             js("window.testClip="+JSONObject.quote(Base64.encodeToString(asset("synthetic-motion.mp4"),Base64.NO_WRAP)));
             js(new String(asset("smoke.js"),StandardCharsets.UTF_8));
             String stage="";
@@ -142,6 +145,8 @@ public final class OfflineTest extends Instrumentation {
                 }
                 if(!jpeg||!mp4)throw new AssertionError("Expected completed JPEG and trimmed MP4 in Downloads.");
             }
+            android.util.Log.i("DiveStudioQA","Offline JPEG and trimmed MP4 saved to Downloads.");
+            choosePhoto();
             report.putString("result","OFFLINE_APK_PASS");
             finish(Activity.RESULT_OK,report);
         } catch(Throwable e){

@@ -20,6 +20,11 @@
   };
   try {
     window.offlineTestResult='processing photo';
+    const canvas = document.createElement('canvas');
+    canvas.width=160; canvas.height=120;
+    const ctx=canvas.getContext('2d'); ctx.fillStyle='#28758e';ctx.fillRect(0,0,160,120);
+    const png = await new Promise(resolve=>canvas.toBlob(resolve,'image/png'));
+    select('files',new File([png],'apk-qa-photo.png',{type:'image/png'}));
     await wait(()=>!el('process').disabled,()=>el('status').textContent); el('process').click();
     await wait(()=>document.querySelector('#results a[download]'),()=>el('results').innerText);
     await save(document.querySelector('#results a[download]'));
