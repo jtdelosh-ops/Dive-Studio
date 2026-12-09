@@ -4,7 +4,8 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.ContentResolver;
 import android.content.Intent;
-import android.content.IntentFilter;
+import android.graphics.Rect;
+import android.view.accessibility.AccessibilityNodeInfo;
 import android.content.ContentValues;
 import android.graphics.Bitmap;
 import android.net.Uri;
@@ -46,13 +47,30 @@ public final class OfflineTest extends Instrumentation {
         return String.valueOf(new JSONTokener(json).nextValue());
     }
 
-    // Supply an actual content URI as the Android document picker's result.
-    // The tap, chooser request, Activity result, WebView File and editor are real.
+    private void tap(float x,float y) {
+        long start=SystemClock.uptimeMillis();
+        for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+            MotionEvent event=MotionEvent.obtain(start,SystemClock.uptimeMillis(),action,x,y,0);
+            event.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+            getUiAutomation().injectInputEvent(event,true);
+            event.recycle();
+            SystemClock.sleep(75);
+        }
+    }
+    private boolean tapText(AccessibilityNodeInfo root,String label){
+        for(AccessibilityNodeInfo node:root.findAccessibilityNodeInfosByText(label)){
+            if(!node.isVisibleToUser()||!node.isEnabled())continue;
+            Rect rect=new Rect();node.getBoundsInScreen(rect);
+            if(!rect.isEmpty()){tap(rect.exactCenterX(),rect.exactCenterY());return true;}
+        }
+        return false;
+    }
     private void choosePhoto() throws Exception {
         ContentResolver resolver=getTargetContext().getContentResolver();
         ContentValues row=new ContentValues();
         row.put(MediaStore.MediaColumns.DISPLAY_NAME,"apk-qa-photo.png");
         row.put(MediaStore.MediaColumns.MIME_TYPE,"image/png");
+        row.put(MediaStore.MediaColumns.IS_PENDING,1);
         Uri photo=resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,row);
         if(photo==null)throw new AssertionError("Could not prepare picker input.");
         Bitmap bitmap=Bitmap.createBitmap(160,120,Bitmap.Config.ARGB_8888);
@@ -60,33 +78,33 @@ public final class OfflineTest extends Instrumentation {
         try(OutputStream stream=resolver.openOutputStream(photo)){
             bitmap.compress(Bitmap.CompressFormat.PNG,100,stream);
         }finally{bitmap.recycle();}
-        IntentFilter filter=new IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
-        filter.addCategory(Intent.CATEGORY_OPENABLE);filter.addDataType("*/*");
-        ActivityMonitor monitor=addMonitor(filter,new ActivityResult(Activity.RESULT_OK,new Intent().setData(photo)),true);
-        try{
-            js("document.querySelector('label.pick').scrollIntoView({block:'center'})");
-            Thread.sleep(200);
-            String coords=js("(()=>{const r=document.querySelector('label.pick').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,devicePixelRatio].join(',')})()");
-            String[] values=coords.split(",");
-            float scale=Float.parseFloat(values[2]);
-            float x=Float.parseFloat(values[0])*scale+web.getPaddingLeft();
-            float y=Float.parseFloat(values[1])*scale+web.getPaddingTop();
-            long t=SystemClock.uptimeMillis();
-            for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
-                runOnMainSync(()->{
-                    MotionEvent ev=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,x,y,0);
-                    ev.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
-                    web.dispatchTouchEvent(ev); ev.recycle();
-                });
-                Thread.sleep(80);
+        ContentValues ready=new ContentValues();ready.put(MediaStore.MediaColumns.IS_PENDING,0);
+        resolver.update(photo,ready,null,null);
+        js("document.querySelector('label.pick').scrollIntoView({block:'center'})");
+        Thread.sleep(350);
+        String point=js("(()=>{const r=document.querySelector('#files').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,devicePixelRatio].join(',')})()");
+        String[] values=point.split(",");
+        float scale=Float.parseFloat(values[2]);
+        int[] origin=new int[2];runOnMainSync(()->web.getLocationOnScreen(origin));
+        float x=origin[0]+Float.parseFloat(values[0])*scale+web.getPaddingLeft();
+        float y=origin[1]+Float.parseFloat(values[1])*scale+web.getPaddingTop();
+        tap(x,y);
+        String pkg="";boolean picked=false;
+        for(int i=0;i<60;i++){
+            Thread.sleep(500);
+            AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
+            if(root==null)continue;
+            pkg=String.valueOf(root.getPackageName());
+            if(pkg.equals("org.divestudio.offline")){
+                if("true".equals(js("!document.querySelector('#process').disabled")))return;
+                if(i==8&&!picked)tap(x,y);
+            }else if(pkg.contains("documentsui")){
+                if(!picked)picked=tapText(root,"apk-qa-photo");
+                else tapText(root,"Open");
             }
-            for(int i=0;i<80;i++){
-                if("true".equals(js("!document.querySelector('#process').disabled")))break;
-                Thread.sleep(100);
-            }
-            if(monitor.getHits()==0||!"true".equals(js("!document.querySelector('#process').disabled")))
-                throw new AssertionError("Document picker import failed: hits="+monitor.getHits()+" "+js("document.querySelector('#list').innerText"));
-        }finally{removeMonitor(monitor);}
+        }
+        throw new AssertionError("File picker failed: foreground="+pkg+", selected="+picked+
+            ", point="+point+" at "+x+","+y+", items="+js("document.querySelector('#list').innerText"));
     }
 
     @Override public void onStart() {
