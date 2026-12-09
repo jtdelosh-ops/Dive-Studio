@@ -1,5 +1,5 @@
 import {correctVideo} from './engine.js';
-import {FullClipLimit} from './video-guards.js';
+import {exportRange} from './video-guards.js';
 const $=id=>document.getElementById(id);
 let file=null,valid=false,originalURL=null,outputURL=null,shareFile=null,loading=false,running=false,state=null;
 let sequence=0;
@@ -58,9 +58,35 @@ $('motionMake').onclick=async()=>{
   finally{$('motionStatus').textContent=$('videoStatus').textContent;running=false;state=null;sync();}
 };
 function busy(){return document.documentElement.dataset.photoBusy==='true';}
+let clipInfo=null;
+function selectedRange(){
+  return exportRange(clipInfo.duration,$('rangeMode').value==='trim'
+    ?{start:$('trimStart').valueAsNumber,end:$('trimEnd').valueAsNumber}:undefined);
+}
+function syncRange(locked){
+  $('videoRange').hidden=!valid;
+  $('videoRange').disabled=locked;
+  $('trimControls').hidden=$('rangeMode').value!=='trim';
+  if(!valid)return false;
+  try{
+    const {start,end}=selectedRange(),seconds=end-start;
+    $('rangeInfo').textContent=seconds.toFixed(2)+' seconds selected · estimated MP4 '+bytes(Math.ceil(clipInfo.plan.estimatedBytes*seconds/clipInfo.duration))+'.';
+    return true;
+  }catch(e){$('rangeInfo').textContent=e.message;return false;}
+}
+$('rangeMode').onchange=()=>sync();
+for(const edge of ['Start','End']){
+  $('trim'+edge).oninput=()=>sync();
+  $('mark'+edge).onclick=()=>{
+    const player=$('videoOriginal');player.pause();
+    $('trim'+edge).value=Math.min(clipInfo.duration,Math.round(player.currentTime*1000)/1000);
+    sync();
+  };
+}
 function sync(){
   const locked=loading||running||readingFrame;
-  $('videoFiles').disabled=locked;$('videoProcess').disabled=locked||!valid;
+  const rangeValid=syncRange(locked);
+  $('videoFiles').disabled=locked;$('videoProcess').disabled=locked||!rangeValid||!clipInfo?.canExport;
   $('videoMode').disabled=locked;$('videoPreset').disabled=$('videoStrength').disabled=locked||$('videoMode').value==='compress';
   $('videoCancel').hidden=!running;$('videoCancel').disabled=!!state?.cancelled;
   $('photoTab').disabled=locked;$('videoProgress').hidden=!running;
@@ -159,17 +185,13 @@ async function checkFile(selected,changed){
   try{
     const {probe}=await import('./video-engine.js'),info=await probe(file,$('videoMode').value);
     $('videoInfo').textContent+= ' · '+info.width+' × '+info.height+' · '+info.duration.toFixed(2)+' s · '+(info.codec==='avc'?'H.264':'HEVC')+' · '+(info.audio?'AAC audio':'Silent')+(info.ancillary?' · timecode/metadata track omitted':'');
-    $('videoInfo').textContent+=' · Planned MP4: '+info.plan.width+' × '+info.plan.height+' at '+(info.plan.rate/1000000).toFixed(2)+' Mbps; estimated '+bytes(info.plan.estimatedBytes)+' including audio. Actual size varies.';
-    $('videoStatus').textContent='Ready to process.';valid=canCompare=true;
-  }catch(e){
-    if(e instanceof FullClipLimit){
-      try{
-        const {probeExcerpt}=await import('./video-engine.js');
-        const info=await probeExcerpt(file);canCompare=true;
-        $('videoInfo').textContent+=' · '+info.width+' × '+info.height+' · '+info.duration.toFixed(2)+' s';
-        $('videoStatus').textContent=e.message+' You can still compare two seconds.';
-      }catch(error){$('videoStatus').textContent='Skipped: '+error.message;}
-    }else $('videoStatus').textContent='Skipped: '+e.message;
+    clipInfo=info;
+    if(changed){
+      $('rangeMode').value='full';$('trimStart').value='0';$('trimEnd').value=info.duration;
+    }
+    $('videoStatus').textContent=info.canExport?'Ready to process.':'This device cannot encode the selected output size. Try a sharing copy or compare two seconds.';
+    valid=canCompare=true;
+  }catch(e){$('videoStatus').textContent='Skipped: '+e.message;
   }finally{
     if(canCompare){
       originalURL=URL.createObjectURL(file);const player=$('videoOriginal');
@@ -213,18 +235,21 @@ $('videoProcess').onclick=async()=>{
   try{
     wake=await navigator.wakeLock?.request('screen').catch(()=>null);
     const mode=$('videoMode').value;
-    const value=await convert({mode,preset:$('videoPreset').value,strength:Number($('videoStrength').value)},state);
+    const range=selectedRange();
+    const value=await convert({mode,range,preset:$('videoPreset').value,strength:Number($('videoStrength').value)},state);
     if(state.cancelled)throw Error('Cancelled.');
-    if(mode==='compress'&&value.blob.size>=file.size){
+    if(!range.trimmed&&mode==='compress'&&value.blob.size>=file.size){
       $('videoStatus').textContent='Skipped · no savings. Original '+bytes(file.size)+', encoded '+bytes(value.blob.size)+'.';return;
     }
     const stem=file.name.replace(/\.[^.]+$/,'').replace(/[<>:"/\\|?*\u0000-\u001F]/g,'_').slice(0,90)||'clip';
     const suffix={correct:'_corrected_',both:'_corrected_sharing_',compress:'_optimized_'}[mode];
-    const name=stem+suffix+session+'_'+(++sequence)+'.mp4';
+    const name=stem+(range.trimmed?'_trimmed':'')+suffix+session+'_'+(++sequence)+'.mp4';
     shareFile=new File([value.blob],name,{type:'video/mp4'});outputURL=URL.createObjectURL(shareFile);
     $('videoResult').src=outputURL;$('videoDownload').href=outputURL;$('videoDownload').download=name;
     $('videoShare').hidden=!navigator.canShare?.({files:[shareFile]});$('videoOutput').hidden=false;
-    $('videoDetails').textContent=name+' · '+value.width+' × '+value.height+' · '+value.duration.toFixed(2)+' s · '+value.frames+' frames · '+(value.audio?'AAC audio preserved':'Silent')+' · '+bytes(file.size)+' → '+bytes(shareFile.size)+' ('+((shareFile.size/file.size-1)*100).toFixed(1)+'%)';
+    const sizeInfo=range.trimmed?'Trim '+range.start.toFixed(2)+'–'+range.end.toFixed(2)+' s · '+bytes(shareFile.size):
+      bytes(file.size)+' → '+bytes(shareFile.size)+' ('+((shareFile.size/file.size-1)*100).toFixed(1)+'%)';
+    $('videoDetails').textContent=name+' · '+value.width+' × '+value.height+' · '+value.duration.toFixed(2)+' s · '+value.frames+' frames · '+(value.audio?'AAC audio preserved':'Silent')+' · '+sizeInfo;
     if(mode!=='compress')$('videoDetails').textContent+=' · '+$('videoPreset').selectedOptions[0].textContent+' · '+$('videoStrength').value+'%';
     $('videoStatus').textContent='Video complete. Preview and save the new MP4.';
   }catch(e){$('videoStatus').textContent=state.cancelled?'Cancelled. Original clip retained.':'Video failed: '+e.message;}

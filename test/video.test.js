@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {checkGeometry,checkColor,planExport,inspectMovieFile,FullClipLimit,MAX_CLIP_BYTES} from '../public/video-guards.js';
+import {checkGeometry,checkColor,planExport,inspectMovieFile,exportRange} from '../public/video-guards.js';
 const identity=[1,0,0,0,1,0,0,0,1],ratio={num:1,den:1};
 function box(type,...parts){
   const body=Buffer.concat(parts),head=Buffer.alloc(8);head.writeUInt32BE(8+body.length);head.write(type,4);return Buffer.concat([head,body]);
@@ -11,7 +11,8 @@ function tn(name,entry){
 }
 const video=tn('vide',box('avc1',Buffer.alloc(78),box('avcC',Buffer.from([1,100,0,40])),Buffer.alloc(4)));
 const audio=tn('soun',box('mp4a',Buffer.alloc(28)));
-test('a comparison can inspect a large file using bounded header reads',async()=>{
+test('a full export can inspect a large file using bounded header reads',async()=>{
+  const MAX_CLIP_BYTES=128*1024*1024;
   const moov=box('moov',video,audio),free=Buffer.alloc(16);
   free.writeUInt32BE(MAX_CLIP_BYTES);free.write('free',4);
   const reads=[];
@@ -20,10 +21,14 @@ test('a comparison can inspect a large file using bounded header reads',async()=
     const offset=start===0?0:start-MAX_CLIP_BYTES;
     return new Blob([(start===0?free:moov).subarray(offset,offset+end-start)]);
   }};
-  await assert.rejects(inspectMovieFile(file),FullClipLimit);
-  assert.deepEqual(reads,[]);
-  assert.deepEqual(await inspectMovieFile(file,{excerpt:true}),{ancillary:0});
-  assert.deepEqual(reads,[[0,16],[MAX_CLIP_BYTES,MAX_CLIP_BYTES+16],[MAX_CLIP_BYTES+8,file.size]]);
+  assert.deepEqual(await inspectMovieFile(file),{ancillary:0});
+  assert.ok(reads.every(([a,b])=>b-a<256));
+});
+test('whole videos and validated trim windows share the same timeline',()=>{
+  assert.deepEqual(exportRange(7200),{start:0,end:7200,trimmed:false});
+  assert.deepEqual(exportRange(90,{start:35.25,end:70}),{start:35.25,end:70,trimmed:true});
+  for(const [start,end] of [[-1,3],[8,8],[3,2],[2,91],[NaN,9]])
+    assert.throws(()=>exportRange(90,{start,end}));
 });
 test('preview estimates and actual output geometry use the same aspect-preserving plan',()=>{
   const wide=planExport(3840,2160,2,60,96000,'both'),tall=planExport(2160,3840,2,60,96000,'compress');

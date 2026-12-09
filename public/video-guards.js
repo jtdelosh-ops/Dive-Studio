@@ -1,5 +1,3 @@
-export const MAX_CLIP_BYTES=96*1024*1024, MAX_CLIP_SECONDS=30;
-export class FullClipLimit extends Error {}
 const bad=message=>{throw Error(message);};
 const tag=(b,p)=>String.fromCharCode(...b.subarray(p,p+4));
 function header(bytes,p,end){
@@ -18,20 +16,8 @@ function children(bytes,start,end,quickTimeTerminator=false){
     if(result.length>4096)bad('Movie metadata is too complex.');}
   return result;
 }
-function child(bytes,box,name){
-  const match=children(bytes,box.data,box.end).find(b=>b.type===name);
-  if(!match)bad('Incomplete movie track metadata.');return match;
-}
-export function inspectMovieTracks(bytes){
-  const tracks=children(bytes,0,bytes.length).filter(b=>b.type==='trak');
-  if(tracks.length<1||tracks.length>12)bad('Movie has an unsupported number of tracks.');
-  let video=0,audio=0,ancillary=0;
-  for(const track of tracks){
-    const mdia=child(bytes,track,'mdia'),hdlr=child(bytes,mdia,'hdlr'),type=tag(bytes,hdlr.data+8);
-    if(['meta','mdta','tmcd'].includes(type)){ancillary++;continue;}
-    if(type==='vide')video++;else if(type==='soun')audio++;else bad('Extra subtitle or unrecognized tracks are unsupported.');
-    const stbl=child(bytes,child(bytes,mdia,'minf'),'stbl'),stsd=child(bytes,stbl,'stsd');
-    const entries=children(bytes,stsd.data+8,stsd.end);
+function checkEntry(type,bytes){
+    const entries=children(bytes,8,bytes.length);
     if(entries.length!==1)bad('Changing track formats are unsupported.');
     const e=entries[0];
     if(type==='soun'&&e.type!=='mp4a')bad('Audio must be unencrypted AAC.');
@@ -44,25 +30,49 @@ export function inspectMovieTracks(bytes){
       if(hevc&&(config.end-config.data<19||(bytes[config.data+1]&31)!==1||(bytes[config.data+17]&7)||(bytes[config.data+18]&7)))bad('Only 8-bit HEVC Main SDR is supported.');
       if(!hevc&&![66,77,88,100].includes(bytes[config.data+1]))bad('Only 8-bit standard H.264 profiles are supported.');
     }
-  }
-  if(video!==1||audio>1)bad('Choose one video track with at most one audio track.');
-  return {ancillary};
 }
-export async function inspectMovieFile(file,{excerpt=false}={}){
+// Skip media and sample tables by their declared lengths. Only read codec descriptions.
+export async function inspectMovieFile(file){
   if(!file.size)bad('This video file is empty.');
-  if(!excerpt&&file.size>MAX_CLIP_BYTES)throw new FullClipLimit('Full export accepts up to 96 MiB.');
-  let boxes=0;
-  for(let p=0;p<file.size;){
-    if(++boxes>2048)bad('Movie metadata is too complex.');
-    const bytes=new Uint8Array(await file.slice(p,p+16).arrayBuffer());
-    const box=header(bytes,0,file.size-p);
-    if(box.type==='moov'){
-      if(box.end>8*1024*1024)bad('Movie metadata exceeds the 8 MiB limit.');
-      return inspectMovieTracks(new Uint8Array(await file.slice(p+box.data,p+box.end).arrayBuffer()));
+  async function* boxes(start,end){
+    for(let pos=start;pos<end;){
+      const bytes=new Uint8Array(await file.slice(pos,Math.min(pos+16,end)).arrayBuffer());
+      const h=header(bytes,0,end-pos);
+      yield {type:h.type,data:pos+h.data,end:pos+h.end};
+      pos+=h.end;
     }
-    p+=box.end;
   }
-  bad('Choose a locally available MP4 or MOV movie.');
+  async function find(parent,type){
+    for await(const b of boxes(parent.data,parent.end))if(b.type===type)return b;
+    bad('Missing movie metadata: '+type+'.');
+  }
+  async function data(b,max){
+    if(b.end-b.data>max)bad('Movie codec description is too large.');
+    return new Uint8Array(await file.slice(b.data,b.end).arrayBuffer());
+  }
+  const moov=await find({data:0,end:file.size},'moov');
+  const tracks=[];
+  for await(const track of boxes(moov.data,moov.end)){
+    if(track.type!=='trak')continue;
+    if(tracks.length>=12)bad('Movie has too many tracks.');
+    const mdia=await find(track,'mdia'),handler=await find(mdia,'hdlr');
+    if(handler.end-handler.data<12)bad('Incomplete track handler.');
+    const type=tag(new Uint8Array(await file.slice(handler.data+8,handler.data+12).arrayBuffer()),0);
+    if(['meta','mdta','tmcd'].includes(type)){tracks.push('ancillary');continue;}
+    if(!['vide','soun'].includes(type))bad('Extra subtitle or unrecognized tracks are unsupported.');
+    const stbl=await find(await find(mdia,'minf'),'stbl');
+    const desc=await data(await find(stbl,'stsd'),1024*1024);
+    checkEntry(type,desc);
+    tracks.push(type);
+  }
+  if(tracks.filter(t=>t==='vide').length!==1||tracks.filter(t=>t==='soun').length>1)bad('Choose one video track with at most one audio track.');
+  return {ancillary:tracks.filter(t=>t==='ancillary').length};
+}
+export function exportRange(duration,selection){
+  const start=selection?.start??0,end=selection?.end??duration;
+  if(!Number.isFinite(start)||!Number.isFinite(end)||start<0||end>duration||end<=start)
+    throw Error('Choose an end time after the start and within the clip.');
+  return {start,end,trimmed:start!==0||end!==duration};
 }
 export function checkGeometry(w,h,ratio,matrix){
   if(!Number.isInteger(w)||!Number.isInteger(h)||w<2||h<2||w%2||h%2||

@@ -1,8 +1,8 @@
 # Dive Studio
 
-Dive Studio corrects underwater photos and short videos on your device. It runs in a desktop browser or as an iPhone Home Screen app. Once the app shows **Offline ready**, you can edit locally downloaded media without an internet connection.
+Dive Studio corrects underwater photos and videos on your device. It runs in a desktop browser or as an iPhone Home Screen app. Once the app shows **Offline ready**, you can edit locally downloaded media without an internet connection.
 
-Current build is Studio 0.2.6 with the Reef 1.7 color engine.
+Current build is Studio 0.3.0 with the Reef 1.7 color engine.
 
 ## Run it on your computer
 
@@ -16,7 +16,7 @@ node build.mjs
 node preview.mjs
 ```
 
-Open **[the local studio](http://127.0.0.1:4173/)** in Chrome or Edge. The tests should report 32 passes. Keep the preview terminal open while using the app. After editing files in `public/`, rerun `node build.mjs` and tap **Check for update** in the app.
+Open **[the local studio](http://127.0.0.1:4173/)** in Chrome or Edge. The tests should report 33 passes. Keep the preview terminal open while using the app. After editing files in `public/`, rerun `node build.mjs` and tap **Check for update** in the app.
 
 ## Try it with the included photos
 
@@ -34,7 +34,9 @@ When you select two or more files together in **Select media**, **Download origi
 2. Pause at the moment of interest and tap **Compare 2 seconds**. The sample starts at the playhead, or uses the last two seconds if you are near the end. It pairs each source frame with the same frame after **Reduce blue haze**, initially at **75%**.
 3. During playback, tap **Show original** and **Show corrected**. Follow one patch of sand or seagrass and watch whether its glints occur at the same moments. **Save sample** keeps the paired, silent MP4 and displays its size before sharing.
 
-For a whole clip, choose **Touch-up + smaller sharing copy** and tap **Process video**. Supported inputs are standard SDR H.264 or 8-bit HEVC in MP4/MOV, with optional AAC audio. Whole-clip export supports up to 96 MiB, 30 seconds and 60 fps at 1080p. At 4K, full-resolution export supports five seconds or 300 frames, whichever comes first. A sharing export supports up to 30 seconds and 600 frames. A supported source can exceed the full-export size or duration limits and still produce a two-second comparison. Codec availability depends on the device.
+Under **Export range**, leave **Whole video** selected or choose **Trim a highlight**. Scrub the original and use **Set start at playhead** and **Set end at playhead**, or enter times in seconds. The app shows the selected duration and estimated output size. Select **Touch-up + smaller sharing copy** and tap **Process video** to save a separate MP4.
+
+Studio imposes no fixed duration, file-size or total-frame limit on video export. Keep the app open and the source downloaded on your device. Available storage, browser memory, and processing speed limit what your phone can finish. Supported sources are standard SDR H.264 or 8-bit HEVC in MP4/MOV, up to 4K and 60 fps, with optional AAC audio. Actual codec support depends on the device.
 
 ## Install on iPhone
 
