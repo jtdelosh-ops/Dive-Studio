@@ -4,8 +4,6 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.ContentResolver;
 import android.content.Intent;
-import android.graphics.Rect;
-import android.view.accessibility.AccessibilityNodeInfo;
 import android.content.ContentValues;
 import android.graphics.Bitmap;
 import android.net.Uri;
@@ -57,33 +55,6 @@ public final class OfflineTest extends Instrumentation {
             SystemClock.sleep(75);
         }
     }
-    private boolean activate(AccessibilityNodeInfo node){
-        if(!node.isVisibleToUser()||!node.isEnabled())return false;
-        for(AccessibilityNodeInfo parent=node;parent!=null;parent=parent.getParent()){
-            if(parent.isClickable()&&parent.performAction(AccessibilityNodeInfo.ACTION_CLICK))return true;
-        }
-        Rect rect=new Rect();node.getBoundsInScreen(rect);
-        if(rect.isEmpty())return false;
-        tap(rect.exactCenterX(),rect.exactCenterY());return true;
-    }
-    private boolean tapText(AccessibilityNodeInfo root,String label){
-        for(AccessibilityNodeInfo node:root.findAccessibilityNodeInfosByText(label)){
-            String text=String.valueOf(node.getText()),desc=String.valueOf(node.getContentDescription());
-            if((label.equalsIgnoreCase(text)||label.equalsIgnoreCase(desc))&&activate(node))return true;
-        }
-        return false;
-    }
-    private boolean confirmSelection(AccessibilityNodeInfo root){
-        for(AccessibilityNodeInfo node:root.findAccessibilityNodeInfosByViewId(root.getPackageName()+":id/action_menu_select"))
-            if(activate(node))return true;
-        return tapText(root,"Select")||tapText(root,"Open")||tapText(root,"Done")||tapText(root,"Use this file");
-    }
-    private void logControls(AccessibilityNodeInfo node){
-        if(node==null)return;
-        if(node.isVisibleToUser()&&(node.getText()!=null||node.getContentDescription()!=null))
-            android.util.Log.i("DiveStudioQA","Picker: "+node.getViewIdResourceName()+" "+node.getText()+" / "+node.getContentDescription());
-        for(int i=0;i<node.getChildCount();i++)logControls(node.getChild(i));
-    }
     private void choosePhoto() throws Exception {
         ContentResolver resolver=getTargetContext().getContentResolver();
         ContentValues row=new ContentValues();
@@ -99,42 +70,37 @@ public final class OfflineTest extends Instrumentation {
         }finally{bitmap.recycle();}
         ContentValues ready=new ContentValues();ready.put(MediaStore.MediaColumns.IS_PENDING,0);
         resolver.update(photo,ready,null,null);
-        js("document.getElementById('photoTab').click();document.querySelector('#files').scrollIntoView({block:'center',behavior:'instant'});" +
-            "window.taps=[];for (const e of ['pointerdown','click','change']) document.addEventListener(e, t=>taps.push([e,t.target.id||t.target.className,t.clientX,t.clientY]),true)");
-        Thread.sleep(400);
-        String point=js("(()=>{const r=document.querySelector('#files').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,devicePixelRatio].join(',')})()");
-        String[] values=point.split(",");
-        float scale=Float.parseFloat(values[2]);
-        int[] origin=new int[2];runOnMainSync(()->web.getLocationOnScreen(origin));
-        float x=origin[0]+Float.parseFloat(values[0])*scale;
-        float y=origin[1]+Float.parseFloat(values[1])*scale;
-        tap(x,y);
-        String pkg="", seen="";boolean picked=false;
-        for(int i=0;i<60;i++){
+        // Supply the system picker's result through Instrumentation. DocumentsUI's labels,
+        // thumbnail preview actions and layout vary between Android system images.
+        final java.util.concurrent.atomic.AtomicBoolean requested=new java.util.concurrent.atomic.AtomicBoolean();
+        ActivityMonitor picker=new ActivityMonitor(){
+            @Override public ActivityResult onStartActivity(Intent intent){
+                if(!Intent.ACTION_OPEN_DOCUMENT.equals(intent.getAction()))return null;
+                if(!intent.hasCategory(Intent.CATEGORY_OPENABLE)||!intent.getBooleanExtra(Intent.EXTRA_ALLOW_MULTIPLE,false))
+                    throw new AssertionError("Unexpected picker settings.");
+                requested.set(true);
+                Intent result=new Intent().setData(photo).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+                return new ActivityResult(Activity.RESULT_OK,result);
+            }
+        };
+        addMonitor(picker);
+        try {
+            js("document.getElementById('photoTab').click();document.querySelector('#files').scrollIntoView({block:'center',behavior:'instant'})");
             Thread.sleep(400);
-            AccessibilityNodeInfo root=getUiAutomation().getRootInActiveWindow();
-            if(root==null)continue;
-            pkg=String.valueOf(root.getPackageName());
-            if(pkg.equals("org.divestudio.offline")){
-                String detail=js("(()=>{const item=[...document.querySelectorAll('#list .item')].find(row=>row.innerText.includes('apk-picker-input'));return item?.querySelector('img')?item.innerText:item?.querySelector('small')?.innerText||''})()");
-                if(detail.contains("160 × 120"))return;
-                if(detail.contains("Skipped"))throw new AssertionError("File picker returned unreadable media: "+detail);
-                if(i==9&&!picked)tapText(root,"Select media");
-                if(i==16&&!picked)tap(x,y);
-            }else if(pkg.contains("documentsui")){
-                if(!seen.contains(pkg))seen+=pkg;
-                if(i==6||i==24)logControls(root);
-                if(picked&&confirmSelection(root))continue;
-                if(!picked||i%12==0){
-                    for(AccessibilityNodeInfo node:root.findAccessibilityNodeInfosByText("apk-picker-input")){
-                        if(activate(node)){picked=true;break;}
-                    }
-                }
-            }else if(!seen.contains(pkg))seen+=pkg+";";
-        }
-        throw new AssertionError("File picker failed: foreground="+pkg+" visited="+seen+" selected="+picked+
-            " point="+point+" at "+x+","+y+" events="+js("JSON.stringify(window.taps)")+
-            " items="+js("document.querySelector('#list').innerText"));
+            String point=js("(()=>{const r=document.querySelector('#files').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,devicePixelRatio].join(',')})()");
+            String[] values=point.split(",");
+            float scale=Float.parseFloat(values[2]);
+            int[] origin=new int[2];runOnMainSync(()->web.getLocationOnScreen(origin));
+            tap(origin[0]+Float.parseFloat(values[0])*scale,origin[1]+Float.parseFloat(values[1])*scale);
+            String detail="";
+            for(int i=0;i<80;i++){
+                Thread.sleep(250);
+                detail=js("(()=>{const item=[...document.querySelectorAll('#list .item')].find(row=>row.innerText.includes('apk-picker-input'));return item?.querySelector('img')?item.innerText:item?.querySelector('small')?.innerText||''})()");
+                if(requested.get()&&detail.contains("160 × 120"))return;
+                if(detail.contains("Skipped"))break;
+            }
+            throw new AssertionError("Storage photo import failed: document picker requested="+requested.get()+" decoded="+detail);
+        } finally { removeMonitor(picker); }
     }
 
     @Override public void onStart() {
