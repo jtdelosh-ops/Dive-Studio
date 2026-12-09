@@ -57,13 +57,32 @@ public final class OfflineTest extends Instrumentation {
             SystemClock.sleep(75);
         }
     }
+    private boolean activate(AccessibilityNodeInfo node){
+        if(!node.isVisibleToUser()||!node.isEnabled())return false;
+        for(AccessibilityNodeInfo parent=node;parent!=null;parent=parent.getParent()){
+            if(parent.isClickable()&&parent.performAction(AccessibilityNodeInfo.ACTION_CLICK))return true;
+        }
+        Rect rect=new Rect();node.getBoundsInScreen(rect);
+        if(rect.isEmpty())return false;
+        tap(rect.exactCenterX(),rect.exactCenterY());return true;
+    }
     private boolean tapText(AccessibilityNodeInfo root,String label){
         for(AccessibilityNodeInfo node:root.findAccessibilityNodeInfosByText(label)){
-            if(!node.isVisibleToUser()||!node.isEnabled())continue;
-            Rect rect=new Rect();node.getBoundsInScreen(rect);
-            if(!rect.isEmpty()){tap(rect.exactCenterX(),rect.exactCenterY());return true;}
+            String text=String.valueOf(node.getText()),desc=String.valueOf(node.getContentDescription());
+            if((label.equalsIgnoreCase(text)||label.equalsIgnoreCase(desc))&&activate(node))return true;
         }
         return false;
+    }
+    private boolean confirmSelection(AccessibilityNodeInfo root){
+        for(AccessibilityNodeInfo node:root.findAccessibilityNodeInfosByViewId(root.getPackageName()+":id/action_menu_select"))
+            if(activate(node))return true;
+        return tapText(root,"Select")||tapText(root,"Open")||tapText(root,"Done")||tapText(root,"Use this file");
+    }
+    private void logControls(AccessibilityNodeInfo node){
+        if(node==null)return;
+        if(node.isVisibleToUser()&&(node.getText()!=null||node.getContentDescription()!=null))
+            android.util.Log.i("DiveStudioQA","Picker: "+node.getViewIdResourceName()+" "+node.getText()+" / "+node.getContentDescription());
+        for(int i=0;i<node.getChildCount();i++)logControls(node.getChild(i));
     }
     private void choosePhoto() throws Exception {
         ContentResolver resolver=getTargetContext().getContentResolver();
@@ -104,8 +123,13 @@ public final class OfflineTest extends Instrumentation {
                 if(i==16&&!picked)tap(x,y);
             }else if(pkg.contains("documentsui")){
                 if(!seen.contains(pkg))seen+=pkg;
-                if(!picked)picked=tapText(root,"apk-picker-input");
-                else tapText(root,"Open");
+                if(i==6||i==24)logControls(root);
+                if(picked&&confirmSelection(root))continue;
+                if(!picked||i%12==0){
+                    for(AccessibilityNodeInfo node:root.findAccessibilityNodeInfosByText("apk-picker-input")){
+                        if(activate(node)){picked=true;break;}
+                    }
+                }
             }else if(!seen.contains(pkg))seen+=pkg+";";
         }
         throw new AssertionError("File picker failed: foreground="+pkg+" visited="+seen+" selected="+picked+
