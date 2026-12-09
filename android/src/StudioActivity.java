@@ -5,13 +5,10 @@ import android.content.ClipData;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.view.View;
-import android.view.WindowInsets;
 import android.webkit.*;
 import android.widget.Toast;
 import java.io.IOException;
 import java.util.ArrayList;
-import java.util.Locale;
 
 public class StudioActivity extends Activity {
     static final String ORIGIN = "https://appassets.androidplatform.net";
@@ -46,7 +43,7 @@ public class StudioActivity extends Activity {
                 Uri uri = request.getUrl();
                 String path = uri.getPath();
                 if (!"https".equals(uri.getScheme()) || !"appassets.androidplatform.net".equals(uri.getAuthority())
-                    || path == null || !path.matches("/[a-zA-Z0-9_-]+\\.(html|m?js|css|png|txt|webmanifest)"))
+                    || path == null || !path.matches("/[a-zA-Z0-9_-]+(?:\\.[a-zA-Z0-9_-]+)*\\.(html|m?js|css|png|txt|webmanifest)"))
                     return missing();
                 String file = path.substring(1);
                 String type = file.endsWith(".js") || file.endsWith(".mjs") ? "text/javascript"

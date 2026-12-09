@@ -4,6 +4,12 @@ import android.app.Activity;
 import android.app.Instrumentation;
 import android.content.ContentResolver;
 import android.content.Intent;
+import android.content.IntentFilter;
+import android.content.ContentValues;
+import android.graphics.Bitmap;
+import android.net.Uri;
+import android.os.SystemClock;
+import android.view.MotionEvent;
 import android.database.Cursor;
 import android.os.Bundle;
 import android.provider.MediaStore;
@@ -11,6 +17,7 @@ import android.util.Base64;
 import android.webkit.WebView;
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
+import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.util.concurrent.ArrayBlockingQueue;
 import java.util.concurrent.TimeUnit;
@@ -39,6 +46,49 @@ public final class OfflineTest extends Instrumentation {
         return String.valueOf(new JSONTokener(json).nextValue());
     }
 
+    // Supply an actual content URI as the Android document picker's result.
+    // The tap, chooser request, Activity result, WebView File and editor are real.
+    private void choosePhoto() throws Exception {
+        ContentResolver resolver=getTargetContext().getContentResolver();
+        ContentValues row=new ContentValues();
+        row.put(MediaStore.MediaColumns.DISPLAY_NAME,"apk-qa-photo.png");
+        row.put(MediaStore.MediaColumns.MIME_TYPE,"image/png");
+        Uri photo=resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,row);
+        if(photo==null)throw new AssertionError("Could not prepare picker input.");
+        Bitmap bitmap=Bitmap.createBitmap(160,120,Bitmap.Config.ARGB_8888);
+        bitmap.eraseColor(0xff28758e);
+        try(OutputStream stream=resolver.openOutputStream(photo)){
+            bitmap.compress(Bitmap.CompressFormat.PNG,100,stream);
+        }finally{bitmap.recycle();}
+        IntentFilter filter=new IntentFilter(Intent.ACTION_OPEN_DOCUMENT);
+        filter.addCategory(Intent.CATEGORY_OPENABLE);filter.addDataType("*/*");
+        ActivityMonitor monitor=addMonitor(filter,new ActivityResult(Activity.RESULT_OK,new Intent().setData(photo)),true);
+        try{
+            js("document.querySelector('label.pick').scrollIntoView({block:'center'})");
+            Thread.sleep(200);
+            String coords=js("(()=>{const r=document.querySelector('label.pick').getBoundingClientRect();return [r.x+r.width/2,r.y+r.height/2,devicePixelRatio].join(',')})()");
+            String[] values=coords.split(",");
+            float scale=Float.parseFloat(values[2]);
+            float x=Float.parseFloat(values[0])*scale+web.getPaddingLeft();
+            float y=Float.parseFloat(values[1])*scale+web.getPaddingTop();
+            long t=SystemClock.uptimeMillis();
+            for(int action:new int[]{MotionEvent.ACTION_DOWN,MotionEvent.ACTION_UP}){
+                runOnMainSync(()->{
+                    MotionEvent ev=MotionEvent.obtain(t,SystemClock.uptimeMillis(),action,x,y,0);
+                    ev.setSource(android.view.InputDevice.SOURCE_TOUCHSCREEN);
+                    web.dispatchTouchEvent(ev); ev.recycle();
+                });
+                Thread.sleep(80);
+            }
+            for(int i=0;i<80;i++){
+                if("true".equals(js("!document.querySelector('#process').disabled")))break;
+                Thread.sleep(100);
+            }
+            if(monitor.getHits()==0||!"true".equals(js("!document.querySelector('#process').disabled")))
+                throw new AssertionError("Document picker import failed: hits="+monitor.getHits()+" "+js("document.querySelector('#list').innerText"));
+        }finally{removeMonitor(monitor);}
+    }
+
     @Override public void onStart() {
         Bundle report=new Bundle();
         try {
@@ -50,6 +100,7 @@ public final class OfflineTest extends Instrumentation {
                 if(++retries>120)throw new AssertionError("Offline launch failed: "+js("document.body?.innerText?.slice(0,250)"));
                 Thread.sleep(500);
             }
+            choosePhoto();
             js("window.testClip="+JSONObject.quote(Base64.encodeToString(asset("synthetic-motion.mp4"),Base64.NO_WRAP)));
             js(new String(asset("smoke.js"),StandardCharsets.UTF_8));
             String stage="";

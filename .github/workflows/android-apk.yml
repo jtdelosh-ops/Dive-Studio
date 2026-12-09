@@ -22,7 +22,7 @@ jobs:
         run: |
           echo "APK_BUILD_DIR=$RUNNER_TEMP/dive-apk" >> "$GITHUB_ENV"
           export APK_BUILD_DIR="$RUNNER_TEMP/dive-apk"
-          sdkmanager "platforms;android-35" "build-tools;35.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-35" "build-tools;35.0.0"
           node --test
           bash android/build.sh --test
           keytool -genkeypair -alias ci -keyalg RSA -keysize 2048 -validity 30 -keystore "$APK_BUILD_DIR/ci.p12" -storepass ephemeral-test -dname "CN=Emulator Test Only"

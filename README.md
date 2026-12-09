@@ -4,7 +4,9 @@ Dive Studio helps you bring color back to underwater photos and trim dive videos
 
 ## Open Studio on your phone
 
-If James invited you to test Studio, ask him for a web link you can open on your phone. The current live app is private to its owner. The Android beta has been built and tested on GitHub. For a phone test, you’ll need a link to a hosted copy of that beta.
+**Android offline installer (Android 10 or newer).** Download the APK from the [Android beta release](https://github.com/jtdelosh-ops/Dive-Studio/releases/tag/android-v0.3.1-beta.1). You can download it on an iPhone, save it to **Files** and transfer the file to the Android phone. On Android, open the APK in **Files**, tap **Install**, then **Open**. If prompted, allow that file manager to install this app. Studio works on the first launch without an internet connection. Find saved copies in **Downloads → Dive Studio**. Future APK updates install over the existing copy when signed by the same publisher.
+
+**Web app.** The hosted site is owner-private. Ask James for a link you can access, then follow the instructions for your browser.
 
 - **iPhone.** Open the app link in **Safari**. Tap **Share**. If it is hidden, open the menu beside the address bar and choose **Share**. Scroll down and tap **Add to Home Screen**. Turn on **Open as Web App** if offered, then tap **Add**. If the option is missing, look under **Edit Actions** at the bottom of the share menu. [Apple’s installation guide](https://support.apple.com/en-gb/guide/iphone/iphea86e5236/27/ios/27)
 - **Android.** Open the app link in **Chrome**. Tap the **⋮** menu beside the address bar and choose the install option. Depending on your Chrome version, it may be under **Add to Home screen** or **Install and create shortcut**. [Google’s installation guide](https://support.google.com/chrome/answer/9658361?co=GENIE.Platform%3DAndroid&hl=en)
