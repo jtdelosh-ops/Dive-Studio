@@ -4,7 +4,7 @@ import {fileURLToPath} from 'node:url';
 import path from 'node:path';
 const base=path.dirname(fileURLToPath(import.meta.url)),dist=path.join(base,'dist');
 const assetTypes={
-  'index.html':'text/html','style.css':'text/css','app.js':'text/javascript','engine.js':'text/javascript',
+  'index.html':'text/html','style.css':'text/css','app.js':'text/javascript','zip.js':'text/javascript','engine.js':'text/javascript',
   'media.js':'text/javascript','worker.js':'text/javascript','manifest.webmanifest':'application/manifest+json',
   'video-engine.js':'text/javascript','video-guards.js':'text/javascript','video-worker.js':'text/javascript','video-ui.js':'text/javascript',
   'mediabunny.min.mjs':'text/javascript','mediabunny-license.txt':'text/plain','mediabunny-source.txt':'text/plain',

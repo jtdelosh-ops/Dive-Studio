@@ -1,9 +1,13 @@
+import {zipDownload} from './zip.js';
 import {render} from './media.js';
 import {openVideoFile} from './video-ui.js';
 const $=id=>document.getElementById(id);
 const items=[],results=[], session=crypto.randomUUID?.().slice(0,8)||Date.now().toString(36);
 const size=n=>n.toLocaleString()+' B';
 let active=null, original=false, busy=false, importing=false, cancelled=false, revision=0, chain=Promise.resolve(), nextResult=0;
+const originalZip=zipDownload($('originalZip'),'Download originals ZIP','originals');
+const resultZip=zipDownload($('resultZip'),'Download results ZIP','results');
+function refreshResultZip(){resultZip(results.filter(r=>r.file).map(r=>r.file));}
 const MAX_RESULTS=96*1024*1024;
 function element(tag,text){const e=document.createElement(tag);if(text!==undefined)e.textContent=text;return e;}
 function queue(fn){const task=chain.then(fn);chain=task.catch(()=>{});return task;}
@@ -72,6 +76,7 @@ function add(file){
 }
 $('files').onchange=async()=>{
   const files=Array.from($('files').files);$('files').value='';if(!files.length)return;
+  originalZip(files);
   const isVideo=file=>file.type.startsWith('video/')||/\.(mov|mp4|m4v)$/i.test(file.name);
   if(files.length===1&&isVideo(files[0])){await openVideoFile(files[0]);return;}
   importing=true;sync();let count=0;
@@ -102,14 +107,15 @@ function removeResult(entry){
 $('clearResults').onclick=()=>{
   if(busy)return;
   for(const entry of [...results])removeResult(entry);
+  refreshResultZip();
   sync();
 };
 function message(name,details,url=null,bytes=0){
   const row=element('div'),remove=element('button','Remove');
   const entry={row,remove,url,bytes};results.push(entry);
   row.className='result';row.append(element('strong',name),element('small',details),remove);
-  remove.disabled=busy;remove.onclick=()=>{if(!busy){removeResult(entry);sync();}};
-  $('results').prepend(row);return row;
+  remove.disabled=busy;remove.onclick=()=>{if(!busy){removeResult(entry);refreshResultZip();sync();}};
+  $('results').prepend(row);return entry;
 }
 function output(item,value,opts){
   const before=item.file.size,after=value.blob.size,change=(after-before)/before*100;
@@ -119,15 +125,16 @@ function output(item,value,opts){
   const suffix={correct:'corrected',compress:'optimized',both:'corrected_optimized'}[opts.mode];
   const stem=item.file.name.replace(/\.[^.]+$/,'').replace(/[<>:"/\\|?*\u0000-\u001F]/g,'_').slice(0,100)||'photo';
   const name=stem+'_'+suffix+'_'+session+'_'+(++nextResult)+'.jpg';
-  const url=URL.createObjectURL(value.blob),row=message(name,detail,url,after);
+  const url=URL.createObjectURL(value.blob),entry=message(name,detail,url,after),row=entry.row;
   const link=element('a','Download copy');link.href=url;link.download=name;row.insertBefore(link,row.lastElementChild);
   const shareFile=new File([value.blob],name,{type:'image/jpeg'});
+  entry.file=shareFile;
   if(navigator.canShare?.({files:[shareFile]})){const share=element('button','Share copy');share.onclick=async()=>{try{await navigator.share({files:[shareFile]});}catch(e){if(e.name!=='AbortError')$('status').textContent='Sharing unavailable. Use Download copy.';}};row.insertBefore(share,row.lastElementChild);}
 }
 $('process').onclick=async()=>{
   if(busy||importing||!items.some(i=>i.checked&&!i.error))return;
   const selected=items.filter(i=>i.checked&&!i.error),opts={...settings(),original:false};
-  busy=true;cancelled=false;revision++;sync();let finished=0;
+  resultZip([]);busy=true;cancelled=false;revision++;sync();let finished=0;
   try{for(const item of selected){
     if(cancelled)break;
     const label='Processing '+(finished+1)+' of '+selected.length+' · '+item.file.name;
@@ -135,7 +142,7 @@ $('process').onclick=async()=>{
     try{const value=await queue(()=>run({kind:'export',file:item.file,opts},p=>{if(!cancelled)$('status').textContent=label+' · '+p+'%';}));if(!cancelled)output(item,value,opts);}
     catch(e){if(!cancelled)message(item.file.name,'Failed · '+e.message);}
     if(!cancelled)finished++;
-  }}finally{busy=false;$('status').textContent=(cancelled?'Cancelled. ':'Batch complete. ')+finished+' of '+selected.length+' reviewed.';sync();preview();}
+  }}finally{busy=false;refreshResultZip();$('status').textContent=(cancelled?'Cancelled. ':'Batch complete. ')+finished+' of '+selected.length+' reviewed.';sync();preview();}
 };
 $('cancel').onclick=()=>{cancelled=true;$('cancel').disabled=true;$('status').textContent='Cancelling after the current image operation…';};
 let reg;

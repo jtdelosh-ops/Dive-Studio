@@ -2,7 +2,7 @@
 
 Dive Studio corrects underwater photos and short videos on your device. It runs in a desktop browser or as an iPhone Home Screen app. Once the app shows **Offline ready**, you can edit locally downloaded media without an internet connection.
 
-Current build is Studio 0.2.5 with the Reef 1.7 color engine.
+Current build is Studio 0.2.6 with the Reef 1.7 color engine.
 
 ## Run it on your computer
 
@@ -16,7 +16,7 @@ node build.mjs
 node preview.mjs
 ```
 
-Open **[the local studio](http://127.0.0.1:4173/)** in Chrome or Edge. The tests should report 30 passes. Keep the preview terminal open while using the app. After editing files in `public/`, rerun `node build.mjs` and tap **Check for update** in the app.
+Open **[the local studio](http://127.0.0.1:4173/)** in Chrome or Edge. The tests should report 32 passes. Keep the preview terminal open while using the app. After editing files in `public/`, rerun `node build.mjs` and tap **Check for update** in the app.
 
 ## Try it with the included photos
 
@@ -25,6 +25,8 @@ Open **[the local studio](http://127.0.0.1:4173/)** in Chrome or Edge. The tests
 3. Toggle **View original** to compare the shark’s flank, the seagrass and the open water. Tap **Process batch** to create a separate JPEG. Compare it with [the Studio export](references/shark-studio-auto.jpg).
 
 The [reference guide](references/README.md) has the turtle and diver pairs, the processing history we know, and specific details to inspect in each scene. Several input photos had already been edited. Use them to compare what Studio changes.
+
+When you select two or more files together in **Select media**, **Download originals ZIP** saves the latest selection (including videos) in one folder. After batch processing, **Download results ZIP** packages the successful photo exports still listed in Review & save. Both work offline and preserve the file bytes. Already-compressed JPEGs and MP4s usually take about the same space in a ZIP.
 
 ## Check shimmer in a video
 
